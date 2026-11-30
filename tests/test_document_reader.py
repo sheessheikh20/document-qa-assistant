@@ -190,10 +190,6 @@ class TestFlaskRoutes:
         assert data["total_docs"] == 3
 
         first_id = data["documents"][0]["doc_id"]
-        prev = client.get(f"/api/documents/{first_id}/preview")
-        assert prev.status_code == 200
-        assert "PDF content here." in prev.get_json()["text"]
-
         rem = client.delete(f"/api/documents/{first_id}")
         assert rem.status_code == 200
         assert rem.get_json()["total_docs"] == 2

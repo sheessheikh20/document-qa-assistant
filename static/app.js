@@ -6,9 +6,6 @@ const scopeBar = document.getElementById("scope-bar");
 const scopeRadios = document.querySelectorAll('input[name="doc-scope"]');
 const contextWarning = document.getElementById("context-warning");
 const docListEl = document.getElementById("doc-list");
-const previewSection = document.getElementById("preview-section");
-const previewTitle = document.getElementById("preview-title");
-const docPreview = document.getElementById("doc-preview");
 const btnSummarize = document.getElementById("btn-summarize");
 const btnClearChat = document.getElementById("btn-clear-chat");
 const chatArea = document.getElementById("chat-area");
@@ -25,7 +22,6 @@ let selectedDocIds = new Set();
 let scopeMode = "all";
 let history = [];
 let isBusy = false;
-let activePreviewId = null;
 
 async function checkOllamaStatus() {
     try {
@@ -102,8 +98,6 @@ function renderDocumentList() {
         empty.className = "text-secondary small p-2";
         empty.textContent = "No documents uploaded yet.";
         docListEl.appendChild(empty);
-        previewSection.classList.add("d-none");
-        activePreviewId = null;
         updateContextAndControls();
         return;
     }
@@ -169,19 +163,12 @@ function renderDocumentList() {
         const actions = document.createElement("div");
         actions.className = "d-flex gap-1 flex-shrink-0";
 
-        const btnPrev = document.createElement("button");
-        btnPrev.type = "button";
-        btnPrev.className = "btn btn-outline-secondary btn-sm py-0 px-2";
-        btnPrev.textContent = "Preview";
-        btnPrev.addEventListener("click", () => loadPreview(doc.doc_id));
-
         const btnRem = document.createElement("button");
         btnRem.type = "button";
         btnRem.className = "btn btn-outline-danger btn-sm py-0 px-2";
         btnRem.textContent = "Remove";
         btnRem.addEventListener("click", () => removeDocument(doc.doc_id));
 
-        actions.appendChild(btnPrev);
         actions.appendChild(btnRem);
 
         row.appendChild(left);
@@ -192,20 +179,6 @@ function renderDocumentList() {
     updateContextAndControls();
 }
 
-async function loadPreview(docId) {
-    try {
-        const res = await fetch(`/api/documents/${docId}/preview`);
-        const data = await res.json();
-        if (!res.ok) return;
-        activePreviewId = docId;
-        previewTitle.textContent = `Preview: ${data.filename}`;
-        docPreview.textContent = data.text;
-        previewSection.classList.remove("d-none");
-    } catch {
-        // Ignore transient preview errors
-    }
-}
-
 async function removeDocument(docId) {
     try {
         const res = await fetch(`/api/documents/${docId}`, { method: "DELETE" });
@@ -214,14 +187,6 @@ async function removeDocument(docId) {
 
         documents = data.documents || [];
         selectedDocIds.delete(docId);
-        if (activePreviewId === docId) {
-            if (documents.length > 0) {
-                loadPreview(documents[0].doc_id);
-            } else {
-                previewSection.classList.add("d-none");
-                activePreviewId = null;
-            }
-        }
         clearChatUI();
         renderDocumentList();
     } catch {
@@ -290,12 +255,6 @@ async function handleFilesUpload(fileList) {
             btn.addEventListener("click", () => submitQuestion(q));
             suggestionsList.appendChild(btn);
         });
-
-        if (!activePreviewId && documents.length > 0) {
-            loadPreview(documents[0].doc_id);
-        } else if (data.added && data.added.length > 0) {
-            loadPreview(data.added[0].doc_id);
-        }
 
         clearChatUI();
         renderDocumentList();

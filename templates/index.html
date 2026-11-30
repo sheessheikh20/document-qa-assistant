@@ -20,7 +20,7 @@
         </header>
 
         <div class="row g-4">
-            <!-- Left 50%: Multi-Document Upload, Management & Preview -->
+            <!-- Left 50%: Multi-Document Upload & Management -->
             <div class="col-12 col-lg-6">
                 <div class="panel-card h-100 d-flex flex-column">
                     <div class="d-flex justify-content-between align-items-center mb-2">
@@ -59,22 +59,8 @@
                     <div id="context-warning" class="alert alert-warning py-2 px-3 small mb-2 d-none"></div>
 
                     <!-- Document List -->
-                    <div id="doc-list" class="doc-list mb-2">
+                    <div id="doc-list" class="doc-list flex-grow-1">
                         <div class="text-secondary small p-2" id="doc-list-empty">No documents uploaded yet.</div>
-                    </div>
-
-                    <!-- Individual Preview -->
-                    <div id="preview-section" class="d-none mt-auto">
-                        <div class="d-flex justify-content-between align-items-center mb-1">
-                            <span class="small fw-medium text-secondary" id="preview-title">Preview</span>
-                            <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none"
-                                    data-bs-toggle="collapse" data-bs-target="#previewCollapse" aria-expanded="true">
-                                Toggle Preview
-                            </button>
-                        </div>
-                        <div class="collapse show" id="previewCollapse">
-                            <div class="preview-box" id="doc-preview"></div>
-                        </div>
                     </div>
                 </div>
             </div>

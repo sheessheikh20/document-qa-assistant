@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-A local Document Q&A Assistant built with Python, Flask, and Ollama. Users can upload one or more PDF, Word (DOCX), or plain text (TXT) files, preview extracted text, summarize selected files, and ask questions answered using a local `qwen3.5:4b` model.
+A local Document Q&A Assistant built with Python, Flask, and Ollama. Users can upload one or more PDF, Word (DOCX), or plain text (TXT) files, summarize selected files, and ask questions answered using a local `qwen3.5:4b` model.
 
 ## Features
 
@@ -12,7 +12,6 @@ A local Document Q&A Assistant built with Python, Flask, and Ollama. Users can u
 - Uses `qwen3.5:4b` vision capabilities selectively for diagrams, flowcharts, tables, or low-confidence OCR images, keeping visual interpretations clearly labeled
 - Caches extraction results by file hash so identical files are not re-processed repeatedly
 - Displays per-document metadata (type, size, page count, word count, extraction method, direct/OCR/vision status, OCR confidence, and warnings)
-- Individual document text preview with `[Page N]` and `[Page N (OCR)]` markers
 - Document scope selector: **All Documents** (default) or **Selected Documents**
 - Two answer generation modes: **Document Only** (default) and **Enhanced Explanation**
 - Multi-document Q&A, comparisons, conflict detection, individual/combined summaries, and follow-up conversation history

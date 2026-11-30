@@ -71,18 +71,6 @@ def list_documents():
     return jsonify(_store_snapshot())
 
 
-@app.route("/api/documents/<doc_id>/preview", methods=["GET"])
-def preview_document(doc_id):
-    doc = DOCUMENT_STORE.get(doc_id)
-    if not doc:
-        return jsonify({"error": "Document not found."}), 404
-    return jsonify({
-        "doc_id": doc_id,
-        "filename": doc["filename"],
-        "text": doc["text"],
-    })
-
-
 @app.route("/api/documents/<doc_id>", methods=["DELETE"])
 def remove_document(doc_id):
     if doc_id not in DOCUMENT_STORE:

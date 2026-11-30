@@ -42,7 +42,7 @@ body {
     border: 1px solid #e2e8f0;
     border-radius: 8px;
     background-color: #f8fafc;
-    max-height: 220px;
+    max-height: 360px;
     overflow-y: auto;
 }
 
@@ -63,19 +63,6 @@ body {
 .doc-meta {
     font-size: 0.74rem;
     color: #64748b;
-}
-
-.preview-box {
-    background-color: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 10px 12px;
-    font-size: 0.82rem;
-    line-height: 1.5;
-    color: #334155;
-    white-space: pre-wrap;
-    max-height: 165px;
-    overflow-y: auto;
 }
 
 .chat-area {
