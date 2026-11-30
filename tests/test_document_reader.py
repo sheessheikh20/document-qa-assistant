@@ -4,7 +4,7 @@ import sys
 import pytest
 from docx import Document
 from fpdf import FPDF
-from pypdf import PdfWriter
+from pypdf import PdfReader, PdfWriter
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -80,7 +80,7 @@ class TestDocumentReader:
 
     def test_rejects_unsupported_extension(self):
         with pytest.raises(ValueError, match="Unsupported"):
-            read_document("image.png", b"fakebytes")
+            read_document("archive.zip", b"fakebytes")
 
     def test_rejects_corrupted_pdf(self):
         with pytest.raises(ValueError, match="corrupted"):
@@ -90,10 +90,10 @@ class TestDocumentReader:
         with pytest.raises(ValueError, match="corrupted"):
             read_document("bad.docx", b"not a real docx")
 
-    def test_rejects_scanned_pdf_without_text(self):
-        scanned_pdf = _make_pdf_bytes([""])
-        with pytest.raises(ValueError, match="OCR is not supported"):
-            read_document("scanned.pdf", scanned_pdf)
+    def test_rejects_blank_pdf_without_text(self):
+        blank_pdf = _make_pdf_bytes([""])
+        with pytest.raises(ValueError, match="no extractable text"):
+            read_document("blank.pdf", blank_pdf, use_vision=False)
 
     def test_rejects_password_protected_pdf(self):
         locked_pdf = _make_pdf_bytes(["Secret"], encrypt_password="pass")
@@ -210,3 +210,128 @@ class TestFlaskRoutes:
         oversized = [{"filename": "big.txt", "text": "x" * (MAX_DOC_CHARS + 1)}]
         with pytest.raises(ValueError, match="exceeds"):
             build_messages(oversized, "Question?")
+
+
+def _make_text_image_bytes(lines, fmt="PNG", size=(900, 320), rotate_deg=0, low_res=False):
+    from PIL import Image, ImageDraw, ImageFont
+
+    img = Image.new("RGB", size, "white")
+    draw = ImageDraw.Draw(img)
+    try:
+        font = ImageFont.truetype("arial.ttf", 32)
+    except OSError:
+        font = ImageFont.load_default()
+
+    y = 30
+    for line in lines:
+        draw.text((35, y), line, fill="black", font=font)
+        y += 50
+
+    if rotate_deg:
+        img = img.rotate(rotate_deg, expand=True, fillcolor="white")
+    if low_res:
+        img = img.resize((size[0] // 3, size[1] // 3), Image.Resampling.BILINEAR)
+
+    buf = io.BytesIO()
+    save_fmt = "JPEG" if fmt.upper() in ("JPG", "JPEG") else fmt.upper()
+    img.save(buf, format=save_fmt)
+    return buf.getvalue()
+
+
+class TestOcrAndImages:
+    @pytest.mark.parametrize("ext,fmt", [
+        (".png", "PNG"),
+        (".jpg", "JPEG"),
+        (".webp", "WEBP"),
+        (".tiff", "TIFF"),
+        (".bmp", "BMP"),
+    ])
+    def test_reads_supported_image_formats(self, ext, fmt):
+        img_bytes = _make_text_image_bytes(["Project Budget: 45000 USD", "Deadline: December 15"], fmt=fmt)
+        info = read_document(f"scan{ext}", img_bytes, use_vision=False)
+        assert "45000" in info["text"]
+        assert "OCR" in info["extraction_method"]
+        assert info["ocr_confidence"] is not None
+
+    def test_reads_rotated_image(self):
+        img_bytes = _make_text_image_bytes(["Quarterly Revenue Report 2026", "Net Profit: 18 percent"], rotate_deg=90)
+        info = read_document("rotated.png", img_bytes, use_vision=False)
+        assert "Revenue" in info["text"] or "2026" in info["text"]
+
+    def test_reads_low_resolution_image(self):
+        img_bytes = _make_text_image_bytes(["Server Port: 5000", "Local Mode Active"], low_res=True)
+        info = read_document("lowres.png", img_bytes, use_vision=False)
+        assert "5000" in info["text"] or "Server" in info["text"]
+
+    def test_rejects_blank_image(self):
+        from PIL import Image
+        buf = io.BytesIO()
+        Image.new("RGB", (400, 200), "white").save(buf, format="PNG")
+        with pytest.raises(ValueError, match="blank"):
+            read_document("blank.png", buf.getvalue(), use_vision=False)
+
+    def test_rejects_corrupted_image(self):
+        with pytest.raises(ValueError, match="corrupted"):
+            read_document("broken.png", b"not-a-valid-png", use_vision=False)
+
+    def test_reads_scanned_pdf_and_mixed_pdf(self):
+        from PIL import Image
+
+        # Build a 1-page scanned PDF (image-only, no text layer)
+        img_bytes = _make_text_image_bytes(["Scanned Page Title", "Total Units Sold: 920"], fmt="PNG")
+        scanned_pdf = io.BytesIO()
+        Image.open(io.BytesIO(img_bytes)).convert("RGB").save(scanned_pdf, format="PDF")
+        info_scanned = read_document("scanned_only.pdf", scanned_pdf.getvalue(), use_vision=False)
+        assert info_scanned["page_count"] == 1
+        assert "OCR" in info_scanned["extraction_method"]
+        assert "920" in info_scanned["text"]
+
+        # Build a mixed PDF: page 1 digital text, page 2 scanned image
+        from pypdf import PdfReader, PdfWriter
+        digital_pdf = _make_pdf_bytes(["This is a digital text page with plenty of selectable characters for extraction."])
+        writer = PdfWriter()
+        for p in PdfReader(io.BytesIO(digital_pdf)).pages:
+            writer.add_page(p)
+        for p in PdfReader(io.BytesIO(scanned_pdf.getvalue())).pages:
+            writer.add_page(p)
+        mixed_buf = io.BytesIO()
+        writer.write(mixed_buf)
+
+        info_mixed = read_document("mixed.pdf", mixed_buf.getvalue(), use_vision=False)
+        assert info_mixed["page_count"] == 2
+        assert info_mixed["extraction_method"] == "Direct Text + OCR"
+        assert "[Page 1]" in info_mixed["text"]
+        assert "[Page 2 (OCR)]" in info_mixed["text"]
+        assert "920" in info_mixed["text"]
+
+    def test_reads_docx_with_embedded_image(self):
+        doc = Document()
+        doc.add_paragraph("Main Word document paragraph.")
+        img_bytes = _make_text_image_bytes(["Embedded Chart Value: 785"], fmt="PNG")
+        doc.add_picture(io.BytesIO(img_bytes))
+        buf = io.BytesIO()
+        doc.save(buf)
+
+        info = read_document("with_image.docx", buf.getvalue(), use_vision=False)
+        assert "Main Word document paragraph." in info["text"]
+        assert "785" in info["text"]
+        assert "Direct Text + OCR" in info["extraction_method"]
+
+    def test_mixed_format_upload_including_image(self):
+        flask_app.DOCUMENT_STORE.clear()
+        client = flask_app.app.test_client()
+        img_bytes = _make_text_image_bytes(["Screenshot Error Code: E404"], fmt="PNG")
+        res = client.post(
+            "/api/upload",
+            data={
+                "files": [
+                    (io.BytesIO(b"Plain text summary."), "notes.txt"),
+                    (io.BytesIO(img_bytes), "screenshot.png"),
+                ]
+            },
+            content_type="multipart/form-data",
+        )
+        assert res.status_code == 200
+        data = res.get_json()
+        assert data["total_docs"] == 2
+        assert any(d["file_type"] == "PNG" and "OCR" in d["extraction_method"] for d in data["documents"])

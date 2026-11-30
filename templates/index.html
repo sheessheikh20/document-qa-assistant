@@ -13,7 +13,7 @@
             <div>
                 <h1 class="h4 fw-semibold mb-1">Document Q&amp;A Assistant</h1>
                 <p class="text-secondary small mb-0">
-                    Upload PDF, Word, or text documents and ask questions answered locally using {{ model_name }}.
+                    Upload PDF, Word, text, or image files and ask questions answered locally using {{ model_name }}.
                 </p>
             </div>
             <div id="ollama-status" class="status-pill status-checking">Checking Ollama...</div>
@@ -30,9 +30,9 @@
 
                     <div class="mb-2">
                         <input type="file" id="file-input" class="form-control form-control-sm mb-1"
-                               accept=".pdf,.docx,.txt" multiple>
+                               accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.webp,.tiff,.tif,.bmp" multiple>
                         <div class="small text-secondary">
-                            Upload one or more PDF, DOCX, or TXT files (you can add more anytime).
+                            Supports PDF (digital or scanned), DOCX, TXT, and images (JPG, PNG, WEBP, TIFF, BMP).
                         </div>
                     </div>
 

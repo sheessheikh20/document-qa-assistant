@@ -31,7 +31,11 @@ async function checkOllamaStatus() {
     try {
         const res = await fetch("/api/status");
         const data = await res.json();
-        statusEl.textContent = data.message;
+        const extras = [];
+        if (data.tesseract_available) extras.push("OCR ready");
+        if (data.vision_supported) extras.push("Vision ready");
+        const suffix = extras.length ? ` · ${extras.join(" · ")}` : "";
+        statusEl.textContent = `${data.message}${suffix}`;
         statusEl.className = "status-pill " + (data.connected && data.model_available ? "status-ok" : "status-error");
     } catch {
         statusEl.textContent = "Server unreachable";
@@ -138,12 +142,28 @@ function renderDocumentList() {
         nameEl.textContent = doc.filename;
 
         const pagesText = doc.page_count ? `${doc.page_count}p · ` : "";
+        const confText = doc.ocr_confidence != null ? ` · OCR ${doc.ocr_confidence}%` : "";
         const metaEl = document.createElement("div");
         metaEl.className = "doc-meta";
-        metaEl.textContent = `${doc.file_type} · ${doc.file_size} · ${pagesText}${doc.word_count} words · ${doc.status}`;
+        metaEl.textContent =
+            `${doc.file_type} · ${doc.file_size} · ${pagesText}${doc.word_count} words · ` +
+            `${doc.extraction_method || "Direct Text"}${confText} · ${doc.status}`;
+
+        const detailEl = document.createElement("div");
+        detailEl.className = "doc-meta";
+        detailEl.textContent =
+            `Direct: ${doc.direct_status || "N/A"} | OCR: ${doc.ocr_status || "N/A"} | Vision: ${doc.vision_status || "N/A"}`;
 
         info.appendChild(nameEl);
         info.appendChild(metaEl);
+        info.appendChild(detailEl);
+
+        if (doc.warnings && doc.warnings.length > 0) {
+            const warnEl = document.createElement("div");
+            warnEl.className = "text-warning-emphasis small mt-1";
+            warnEl.textContent = doc.warnings.join(" ");
+            info.appendChild(warnEl);
+        }
         left.appendChild(info);
 
         const actions = document.createElement("div");
@@ -236,7 +256,12 @@ function showUploadFeedback(data) {
 
 async function handleFilesUpload(fileList) {
     if (!fileList || fileList.length === 0) return;
-    uploadFeedback.classList.add("d-none");
+    uploadFeedback.className = "alert alert-info py-2 px-3 small mt-1 mb-2";
+    uploadFeedback.textContent = `Processing ${fileList.length} file(s) and running OCR if needed...`;
+    uploadFeedback.classList.remove("d-none");
+
+    isBusy = true;
+    updateContextAndControls();
 
     const formData = new FormData();
     Array.from(fileList).forEach((file) => formData.append("files", file));
@@ -279,6 +304,9 @@ async function handleFilesUpload(fileList) {
         uploadFeedback.className = "alert alert-danger py-2 px-3 small mt-1 mb-2";
         uploadFeedback.textContent = "Could not connect to the Flask server.";
         uploadFeedback.classList.remove("d-none");
+    } finally {
+        isBusy = false;
+        updateContextAndControls();
     }
 }
 

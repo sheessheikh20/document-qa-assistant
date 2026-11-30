@@ -7,6 +7,7 @@ from assistant import (
     check_ollama_status,
 )
 from document_reader import read_document
+from ocr_engine import is_tesseract_available
 
 app = Flask(__name__)
 
@@ -31,6 +32,12 @@ def _serialize_doc_meta(doc_id, doc):
         "word_count": doc["word_count"],
         "char_count": doc["char_count"],
         "status": "Ready",
+        "extraction_method": doc.get("extraction_method", "Direct Text"),
+        "direct_status": doc.get("direct_status", "Extracted"),
+        "ocr_status": doc.get("ocr_status", "Not needed"),
+        "ocr_confidence": doc.get("ocr_confidence"),
+        "vision_status": doc.get("vision_status", "Not needed"),
+        "warnings": doc.get("warnings", []),
     }
 
 
@@ -53,7 +60,10 @@ def index():
 
 @app.route("/api/status", methods=["GET"])
 def status():
-    return jsonify(check_ollama_status())
+    info = check_ollama_status()
+    info["tesseract_available"] = is_tesseract_available()
+    info["vision_supported"] = bool(info.get("connected") and info.get("model_available"))
+    return jsonify(info)
 
 
 @app.route("/api/documents", methods=["GET"])

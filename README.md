@@ -6,10 +6,13 @@ A local Document Q&A Assistant built with Python, Flask, and Ollama. Users can u
 
 ## Features
 
-- Supports uploading multiple PDF, DOCX, and TXT files simultaneously (and adding or removing individual files anytime)
-- Detects duplicate uploads by file content and isolates errors on corrupted, empty, unsupported, scanned, or password-protected files
-- Displays per-document metadata (filename, type, size, page count, word count, status) plus total document and word counts
-- Individual document text preview with PDF `[Page N]` markers
+- Supports uploading multiple PDF (digital, scanned, or mixed), DOCX (including embedded images), TXT, and image files (JPG, JPEG, PNG, WEBP, TIFF, BMP) simultaneously
+- Automatically selects direct text extraction for digital pages and Tesseract OCR for scanned pages or images, avoiding duplicate extraction
+- Applies adaptive image preprocessing (orientation correction, deskewing, grayscale contrast enhancement, and adaptive thresholding) only when it improves OCR quality
+- Uses `qwen3.5:4b` vision capabilities selectively for diagrams, flowcharts, tables, or low-confidence OCR images, keeping visual interpretations clearly labeled
+- Caches extraction results by file hash so identical files are not re-processed repeatedly
+- Displays per-document metadata (type, size, page count, word count, extraction method, direct/OCR/vision status, OCR confidence, and warnings)
+- Individual document text preview with `[Page N]` and `[Page N (OCR)]` markers
 - Document scope selector: **All Documents** (default) or **Selected Documents**
 - Two answer generation modes: **Document Only** (default) and **Enhanced Explanation**
 - Multi-document Q&A, comparisons, conflict detection, individual/combined summaries, and follow-up conversation history
@@ -19,10 +22,13 @@ A local Document Q&A Assistant built with Python, Flask, and Ollama. Users can u
 
 - Python 3
 - Flask, HTML, Bootstrap 5, Vanilla CSS, and JavaScript (web interface)
-- `pypdf` for PDF text extraction
-- `python-docx` for Word document extraction
+- `pypdf` for digital PDF text extraction
+- `pypdfium2` for rendering scanned PDF pages on demand
+- `pytesseract` + Tesseract OCR for optical character recognition
+- `opencv-python-headless` and `Pillow` for image preprocessing
+- `python-docx` for Word document and embedded image extraction
 - Requests for Ollama HTTP API communication
-- Ollama running `qwen3.5:4b` locally
+- Ollama running `qwen3.5:4b` locally (text + vision)
 - pytest for automated tests
 
 ## Prerequisites
@@ -88,8 +94,9 @@ pytest tests/ -v
 ```text
 document-qa-assistant/
 ├── app.py                     # Flask web server and JSON API
-├── document_reader.py         # PDF, DOCX, and TXT extraction and preprocessing
-├── assistant.py               # Ollama API client, context checks, and prompt construction
+├── document_reader.py         # PDF, DOCX, TXT, and image extraction + caching
+├── ocr_engine.py              # Tesseract OCR, OpenCV preprocessing, and selective vision
+├── assistant.py               # Ollama API client, context selection, and prompt construction
 ├── requirements.txt
 ├── README.md
 ├── .gitignore
@@ -106,10 +113,10 @@ document-qa-assistant/
 
 ## How Document Extraction Works
 
-1. **PDF:** `pypdf` opens the file in memory, checks for encryption and empty pages, extracts text page-by-page with `[Page N]` markers, and flags scanned PDFs where no text can be extracted.
-2. **DOCX:** `python-docx` extracts non-empty paragraphs and table rows.
-3. **TXT:** Decodes text using UTF-8 (with Latin-1 fallback).
-4. **Preprocessing:** Removes invalid control characters, normalizes line endings, and collapses extra spaces while keeping paragraph structure and punctuation intact.
+1. **PDF:** `pypdf` extracts digital text page-by-page (`[Page N]`). Any page without sufficient extractable text is rendered via `pypdfium2` and processed with Tesseract OCR (`[Page N (OCR)]`).
+2. **DOCX:** `python-docx` extracts non-empty paragraphs, table rows, and runs OCR on embedded images.
+3. **Images:** Supports JPG, JPEG, PNG, WEBP, TIFF, and BMP with orientation correction, deskewing, contrast enhancement, and adaptive thresholding when needed.
+4. **Selective Vision:** Uses `qwen3.5:4b` vision capabilities selectively for diagrams, flowcharts, tables, or low-confidence OCR pages, keeping `[Visual Interpretation]` separate from OCR text.
 
 ## How Answer Generation Works
 
@@ -119,12 +126,14 @@ document-qa-assistant/
 
 ## Supported File Formats
 
-- `.pdf` (text-based PDFs)
-- `.docx` (Microsoft Word)
+- `.pdf` (digital, scanned, or mixed PDFs)
+- `.docx` (Microsoft Word, including embedded images)
 - `.txt` (plain text)
+- `.jpg`, `.jpeg`, `.png`, `.webp`, `.tiff`, `.bmp` (images, screenshots, scanned pages)
 
 ## Project Limitations
 
-- OCR is not supported for scanned image-only PDFs.
+- Poor-quality handwriting or blurry photographs may still produce inaccurate OCR results.
+- Complex mathematical equations may require vision-based interpretation, and complicated tables may lose exact column alignment.
 - Documents larger than 50,000 characters use keyword-based page/section selection rather than full semantic vector search.
 - Response speed depends on local CPU/GPU hardware.
