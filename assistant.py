@@ -4,8 +4,8 @@ import requests
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 DEFAULT_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b")
-MAX_DOC_CHARS = 50000
-NUM_CTX = 16384
+MAX_DOC_CHARS = 40000
+NUM_CTX = 32768
 MAX_HISTORY_TURNS = 6
 REQUEST_TIMEOUT = 120
 
@@ -145,7 +145,10 @@ def select_relevant_documents(documents, question, max_chars=MAX_DOC_CHARS):
     raw_tokens = re.findall(r"[a-z0-9]+", q_low)
     query_tokens = {t for t in raw_tokens if t not in _STOPWORDS and len(t) > 1}
     exact_codes = re.findall(r"\b(?:[a-z]\.\d+|\d+\.\d+)\b", q_low)
-    is_summary = any(w in q_low for w in ("summarize", "summary", "overview", "main topics", "key points"))
+    is_summary = any(
+        w in q_low
+        for w in ("summarize", "summary", "summarise", "overview", "main topics", "key points", "keypoints")
+    )
 
     all_units = []
     for doc_idx, doc in enumerate(documents):
@@ -226,7 +229,7 @@ def build_messages(documents, question, history=None, mode="document_only"):
         },
         {
             "role": "assistant",
-            "content": "I have read the selected document(s). Ask your question and I will follow the selected mode.",
+            "content": "Understood.",
         },
     ]
 
