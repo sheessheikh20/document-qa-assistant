@@ -33,9 +33,14 @@ A local Document Q&A Assistant built with Python, Flask, and Ollama. Users can u
 
 ## Prerequisites
 
-1. **Python 3.10+**
+1. **Python 3.10+** (tested on Python 3.12)
 2. **Ollama** installed and running locally (`http://localhost:11434`)
-3. **`qwen3.5:4b`** pulled in Ollama
+3. **`qwen3.5:4b`** pulled in Ollama (`ollama pull qwen3.5:4b`)
+4. **Tesseract OCR** (required for scanned PDFs, images, and embedded Word images):
+   - Windows: `winget install -e --id UB-Mannheim.TesseractOCR` (or install to `%LOCALAPPDATA%\Programs\Tesseract-OCR` / `C:\Program Files\Tesseract-OCR`)
+   - macOS: `brew install tesseract`
+   - Ubuntu/Debian: `sudo apt install tesseract-ocr`
+5. Internet access on page load for the Bootstrap 5.3.3 CSS/JS CDN (`cdn.jsdelivr.net`)
 
 ## Ollama Installation & Model Setup
 
