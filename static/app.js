@@ -1,4 +1,5 @@
 const statusEl = document.getElementById("ollama-status");
+const dropZone = document.getElementById("drop-zone");
 const fileInput = document.getElementById("file-input");
 const uploadFeedback = document.getElementById("upload-feedback");
 const docTotals = document.getElementById("doc-totals");
@@ -6,7 +7,6 @@ const scopeBar = document.getElementById("scope-bar");
 const scopeRadios = document.querySelectorAll('input[name="doc-scope"]');
 const contextWarning = document.getElementById("context-warning");
 const docListEl = document.getElementById("doc-list");
-const btnSummarize = document.getElementById("btn-summarize");
 const btnClearChat = document.getElementById("btn-clear-chat");
 const chatArea = document.getElementById("chat-area");
 const chatEmpty = document.getElementById("chat-empty");
@@ -27,14 +27,18 @@ async function checkOllamaStatus() {
     try {
         const res = await fetch("/api/status");
         const data = await res.json();
-        const extras = [];
-        if (data.tesseract_available) extras.push("OCR ready");
-        if (data.vision_supported) extras.push("Vision ready");
-        const suffix = extras.length ? ` · ${extras.join(" · ")}` : "";
-        statusEl.textContent = `${data.message}${suffix}`;
-        statusEl.className = "status-pill " + (data.connected && data.model_available ? "status-ok" : "status-error");
+        const ready = data.connected && data.model_available;
+        if (ready) {
+            const caps = [data.model];
+            if (data.tesseract_available) caps.push("OCR");
+            if (data.vision_supported) caps.push("Vision");
+            statusEl.textContent = `Ready · ${caps.join(" · ")}`;
+        } else {
+            statusEl.textContent = data.message;
+        }
+        statusEl.className = "status-pill " + (ready ? "status-ok" : "status-error");
     } catch {
-        statusEl.textContent = "Server unreachable";
+        statusEl.textContent = "Server offline";
         statusEl.className = "status-pill status-error";
     }
 }
@@ -60,8 +64,7 @@ function updateContextAndControls() {
 
     if (documents.length > 0 && overLimit) {
         contextWarning.textContent =
-            `Selected documents total ${activeChars.toLocaleString()} characters (over ${window.MAX_DOC_CHARS.toLocaleString()}). ` +
-            `Relevant pages will be selected automatically for each question.`;
+            `Large selection (${activeChars.toLocaleString()} chars) — relevant pages auto-selected per question.`;
         contextWarning.classList.remove("d-none");
     } else {
         contextWarning.classList.add("d-none");
@@ -70,8 +73,7 @@ function updateContextAndControls() {
     const canQuery = activeIds.length > 0 && !isBusy;
     questionInput.disabled = !canQuery;
     btnAsk.disabled = !canQuery;
-    btnSummarize.disabled = !canQuery;
-    btnClearChat.disabled = documents.length === 0 || isBusy;
+    btnClearChat.disabled = history.length === 0 || isBusy;
 }
 
 function clearChatUI() {
@@ -84,19 +86,22 @@ function clearChatUI() {
         chatEmpty.classList.remove("d-none");
         suggestionsBox.classList.add("d-none");
     }
+    updateContextAndControls();
 }
 
 function renderDocumentList() {
     const totalWords = documents.reduce((s, d) => s + d.word_count, 0);
-    docTotals.textContent = `${documents.length} file${documents.length === 1 ? "" : "s"} · ${totalWords.toLocaleString()} words`;
+    docTotals.textContent = documents.length
+        ? `${documents.length} file${documents.length === 1 ? "" : "s"} · ${totalWords.toLocaleString()} words`
+        : "0 files";
 
     scopeBar.classList.toggle("d-none", documents.length === 0);
     docListEl.innerHTML = "";
 
     if (documents.length === 0) {
         const empty = document.createElement("div");
-        empty.className = "text-secondary small p-2";
-        empty.textContent = "No documents uploaded yet.";
+        empty.className = "text-secondary small p-3 text-center";
+        empty.textContent = "No files uploaded";
         docListEl.appendChild(empty);
         updateContextAndControls();
         return;
@@ -131,26 +136,21 @@ function renderDocumentList() {
 
         const nameEl = document.createElement("div");
         nameEl.className = "small fw-medium text-truncate";
-        nameEl.style.maxWidth = "260px";
+        nameEl.style.maxWidth = "250px";
         nameEl.title = doc.filename;
         nameEl.textContent = doc.filename;
 
-        const pagesText = doc.page_count ? `${doc.page_count}p · ` : "";
-        const confText = doc.ocr_confidence != null ? ` · OCR ${doc.ocr_confidence}%` : "";
+        const parts = [doc.file_type, doc.file_size];
+        if (doc.page_count) parts.push(`${doc.page_count}p`);
+        parts.push(doc.extraction_method || "Direct Text");
+        if (doc.ocr_confidence != null) parts.push(`OCR ${doc.ocr_confidence}%`);
+
         const metaEl = document.createElement("div");
         metaEl.className = "doc-meta";
-        metaEl.textContent =
-            `${doc.file_type} · ${doc.file_size} · ${pagesText}${doc.word_count} words · ` +
-            `${doc.extraction_method || "Direct Text"}${confText} · ${doc.status}`;
-
-        const detailEl = document.createElement("div");
-        detailEl.className = "doc-meta";
-        detailEl.textContent =
-            `Direct: ${doc.direct_status || "N/A"} | OCR: ${doc.ocr_status || "N/A"} | Vision: ${doc.vision_status || "N/A"}`;
+        metaEl.textContent = parts.join(" · ");
 
         info.appendChild(nameEl);
         info.appendChild(metaEl);
-        info.appendChild(detailEl);
 
         if (doc.warnings && doc.warnings.length > 0) {
             const warnEl = document.createElement("div");
@@ -158,21 +158,17 @@ function renderDocumentList() {
             warnEl.textContent = doc.warnings.join(" ");
             info.appendChild(warnEl);
         }
-        left.appendChild(info);
 
-        const actions = document.createElement("div");
-        actions.className = "d-flex gap-1 flex-shrink-0";
+        left.appendChild(info);
 
         const btnRem = document.createElement("button");
         btnRem.type = "button";
-        btnRem.className = "btn btn-outline-danger btn-sm py-0 px-2";
+        btnRem.className = "btn btn-outline-danger btn-sm py-0 px-2 flex-shrink-0";
         btnRem.textContent = "Remove";
         btnRem.addEventListener("click", () => removeDocument(doc.doc_id));
 
-        actions.appendChild(btnRem);
-
         row.appendChild(left);
-        row.appendChild(actions);
+        row.appendChild(btnRem);
         docListEl.appendChild(row);
     });
 
@@ -200,12 +196,12 @@ function showUploadFeedback(data) {
         messages.push(`Added ${data.added.length} file(s).`);
     }
     if (data.skipped && data.skipped.length > 0) {
-        const names = data.skipped.map((s) => `${s.filename} (${s.reason})`).join(", ");
-        messages.push(`Skipped duplicate: ${names}.`);
+        const names = data.skipped.map((s) => s.filename).join(", ");
+        messages.push(`Duplicate skipped: ${names}.`);
     }
     if (data.errors && data.errors.length > 0) {
         const errs = data.errors.map((e) => `${e.filename}: ${e.error}`).join(" | ");
-        messages.push(`Failed: ${errs}`);
+        messages.push(errs);
     }
 
     if (messages.length === 0) {
@@ -214,15 +210,15 @@ function showUploadFeedback(data) {
     }
 
     const hasError = data.errors && data.errors.length > 0;
-    uploadFeedback.className = `alert py-2 px-3 small mt-1 mb-2 ${hasError ? "alert-warning" : "alert-success"}`;
+    uploadFeedback.className = `alert py-2 px-3 small mb-2 ${hasError ? "alert-warning" : "alert-success"}`;
     uploadFeedback.textContent = messages.join(" ");
     uploadFeedback.classList.remove("d-none");
 }
 
 async function handleFilesUpload(fileList) {
     if (!fileList || fileList.length === 0) return;
-    uploadFeedback.className = "alert alert-info py-2 px-3 small mt-1 mb-2";
-    uploadFeedback.textContent = `Processing ${fileList.length} file(s) and running OCR if needed...`;
+    uploadFeedback.className = "alert alert-info py-2 px-3 small mb-2";
+    uploadFeedback.textContent = `Processing ${fileList.length} file(s)...`;
     uploadFeedback.classList.remove("d-none");
 
     isBusy = true;
@@ -236,7 +232,7 @@ async function handleFilesUpload(fileList) {
         const data = await res.json();
 
         if (!res.ok && !data.documents) {
-            uploadFeedback.className = "alert alert-danger py-2 px-3 small mt-1 mb-2";
+            uploadFeedback.className = "alert alert-danger py-2 px-3 small mb-2";
             uploadFeedback.textContent = data.error || "Upload failed.";
             uploadFeedback.classList.remove("d-none");
             return;
@@ -260,7 +256,7 @@ async function handleFilesUpload(fileList) {
         renderDocumentList();
         fileInput.value = "";
     } catch {
-        uploadFeedback.className = "alert alert-danger py-2 px-3 small mt-1 mb-2";
+        uploadFeedback.className = "alert alert-danger py-2 px-3 small mb-2";
         uploadFeedback.textContent = "Could not connect to the Flask server.";
         uploadFeedback.classList.remove("d-none");
     } finally {
@@ -269,7 +265,7 @@ async function handleFilesUpload(fileList) {
     }
 }
 
-function appendBubble(role, text, sources = null, isError = false) {
+function appendBubble(role, text, isError = false) {
     chatEmpty.classList.add("d-none");
     suggestionsBox.classList.add("d-none");
 
@@ -280,36 +276,38 @@ function appendBubble(role, text, sources = null, isError = false) {
     bubble.className = `bubble ${role}${isError ? " error" : ""}`;
     bubble.textContent = text;
 
-    if (sources && sources.length > 0) {
-        const srcEl = document.createElement("div");
-        srcEl.className = "source-line";
-        srcEl.textContent = `Context used: ${sources.join(", ")}`;
-        bubble.appendChild(srcEl);
-    }
-
     row.appendChild(bubble);
     chatArea.appendChild(row);
     chatArea.scrollTop = chatArea.scrollHeight;
     return bubble;
 }
 
-async function runDocRequest(endpoint, bodyPayload, userLabel, loadingText, fallbackError) {
+async function submitQuestion(questionText) {
+    const q = questionText.trim();
+    const activeIds = getActiveDocIds();
+    if (!q || activeIds.length === 0 || isBusy) return;
+
     isBusy = true;
     updateContextAndControls();
-    appendBubble("user", userLabel);
-    const loadingBubble = appendBubble("assistant", loadingText);
+    appendBubble("user", q);
+    const loadingBubble = appendBubble("assistant", "Thinking...");
 
     try {
-        const res = await fetch(endpoint, {
+        const res = await fetch("/api/ask", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(bodyPayload),
+            body: JSON.stringify({
+                doc_ids: activeIds,
+                question: q,
+                history,
+                mode: answerMode.value,
+            }),
         });
         const data = await res.json();
 
         if (!res.ok) {
             loadingBubble.className = "bubble assistant error";
-            loadingBubble.textContent = data.error || fallbackError;
+            loadingBubble.textContent = data.error || "Failed to generate answer.";
             return;
         }
 
@@ -317,10 +315,10 @@ async function runDocRequest(endpoint, bodyPayload, userLabel, loadingText, fall
         if (data.sources && data.sources.length > 0) {
             const srcEl = document.createElement("div");
             srcEl.className = "source-line";
-            srcEl.textContent = `Context used: ${data.sources.join(", ")}`;
+            srcEl.textContent = `Sources: ${data.sources.join(", ")}`;
             loadingBubble.appendChild(srcEl);
         }
-        history.push({ role: "user", content: userLabel });
+        history.push({ role: "user", content: q });
         history.push({ role: "assistant", content: data.answer });
     } catch {
         loadingBubble.className = "bubble assistant error";
@@ -333,41 +331,26 @@ async function runDocRequest(endpoint, bodyPayload, userLabel, loadingText, fall
     }
 }
 
-async function submitQuestion(questionText) {
-    const q = questionText.trim();
-    const activeIds = getActiveDocIds();
-    if (!q || activeIds.length === 0 || isBusy) return;
-
-    await runDocRequest(
-        "/api/ask",
-        {
-            doc_ids: activeIds,
-            question: q,
-            history,
-            mode: answerMode.value,
-        },
-        q,
-        "Generating answer...",
-        "Failed to generate answer."
-    );
-}
-
-async function handleSummarize() {
-    const activeIds = getActiveDocIds();
-    if (activeIds.length === 0 || isBusy) return;
-
-    await runDocRequest(
-        "/api/summarize",
-        { doc_ids: activeIds, mode: answerMode.value },
-        "Summarize the selected document(s).",
-        "Summarizing...",
-        "Failed to summarize."
-    );
-}
-
 fileInput.addEventListener("change", (e) => {
     if (e.target.files.length > 0) {
         handleFilesUpload(e.target.files);
+    }
+});
+
+dropZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    dropZone.classList.add("drag-over");
+});
+
+dropZone.addEventListener("dragleave", () => {
+    dropZone.classList.remove("drag-over");
+});
+
+dropZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    if (e.dataTransfer.files.length > 0) {
+        handleFilesUpload(e.dataTransfer.files);
     }
 });
 
@@ -379,7 +362,6 @@ scopeRadios.forEach((radio) => {
     });
 });
 
-btnSummarize.addEventListener("click", handleSummarize);
 btnClearChat.addEventListener("click", clearChatUI);
 
 askForm.addEventListener("submit", (e) => {

@@ -11,89 +11,78 @@
     <main class="container page-wrap py-3 py-md-4">
         <header class="mb-3 pb-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
             <div>
-                <h1 class="h4 fw-semibold mb-1">Document Q&amp;A Assistant</h1>
-                <p class="text-secondary small mb-0">
-                    Upload PDF, Word, text, or image files and ask questions answered locally using {{ model_name }}.
-                </p>
+                <h1 class="h4 fw-semibold mb-0">Document Q&amp;A Assistant</h1>
+                <p class="text-secondary small mb-0">Local Q&amp;A across PDFs, Word docs, text files, and images ({{ model_name }}).</p>
             </div>
-            <div id="ollama-status" class="status-pill status-checking">Checking Ollama...</div>
+            <div id="ollama-status" class="status-pill status-checking">Checking...</div>
         </header>
 
-        <div class="row g-4">
-            <!-- Left 50%: Multi-Document Upload & Management -->
-            <div class="col-12 col-lg-6">
+        <div class="row g-3">
+            <!-- Left: Upload & Document List -->
+            <div class="col-12 col-lg-5">
                 <div class="panel-card h-100 d-flex flex-column">
                     <div class="d-flex justify-content-between align-items-center mb-2">
                         <h2 class="h6 fw-semibold mb-0">Documents</h2>
-                        <span class="small text-secondary" id="doc-totals">0 files · 0 words</span>
+                        <span class="small text-secondary" id="doc-totals">0 files</span>
                     </div>
 
-                    <div class="mb-2">
-                        <input type="file" id="file-input" class="form-control form-control-sm mb-1"
+                    <label id="drop-zone" for="file-input" class="drop-zone mb-2">
+                        <span class="fw-medium text-dark small">Drop files or click to upload</span>
+                        <span class="text-secondary d-block drop-sub">PDF, DOCX, TXT, JPG, PNG, WEBP, TIFF, BMP</span>
+                        <input type="file" id="file-input" class="d-none"
                                accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.webp,.tiff,.tif,.bmp" multiple>
-                        <div class="small text-secondary">
-                            Supports PDF (digital or scanned), DOCX, TXT, and images (JPG, PNG, WEBP, TIFF, BMP).
-                        </div>
+                    </label>
+
+                    <div id="upload-feedback" class="small mb-2 d-none"></div>
+
+                    <div id="scope-bar" class="d-none mb-2 d-flex align-items-center gap-3 small px-1">
+                        <span class="text-secondary">Use:</span>
+                        <label class="form-check form-check-inline mb-0">
+                            <input class="form-check-input" type="radio" name="doc-scope" value="all" checked>
+                            <span class="form-check-label">All</span>
+                        </label>
+                        <label class="form-check form-check-inline mb-0">
+                            <input class="form-check-input" type="radio" name="doc-scope" value="selected">
+                            <span class="form-check-label">Selected</span>
+                        </label>
                     </div>
 
-                    <div id="upload-feedback" class="small mt-1 mb-2 d-none"></div>
+                    <div id="context-warning" class="info-note mb-2 d-none"></div>
 
-                    <!-- Scope selector -->
-                    <div id="scope-bar" class="d-none mb-2 p-2 bg-light border rounded d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <div class="d-flex align-items-center gap-3 small">
-                            <span class="fw-medium text-secondary">Scope:</span>
-                            <label class="form-check form-check-inline mb-0">
-                                <input class="form-check-input" type="radio" name="doc-scope" value="all" checked>
-                                <span class="form-check-label">All Documents</span>
-                            </label>
-                            <label class="form-check form-check-inline mb-0">
-                                <input class="form-check-input" type="radio" name="doc-scope" value="selected">
-                                <span class="form-check-label">Selected Documents</span>
-                            </label>
-                        </div>
-                        <button type="button" id="btn-summarize" class="btn btn-outline-primary btn-sm">
-                            Summarize
-                        </button>
-                    </div>
-
-                    <div id="context-warning" class="alert alert-warning py-2 px-3 small mb-2 d-none"></div>
-
-                    <!-- Document List -->
                     <div id="doc-list" class="doc-list flex-grow-1">
-                        <div class="text-secondary small p-2" id="doc-list-empty">No documents uploaded yet.</div>
+                        <div class="text-secondary small p-3 text-center">No files uploaded</div>
                     </div>
                 </div>
             </div>
 
-            <!-- Right 50%: Q&A Chat -->
-            <div class="col-12 col-lg-6">
+            <!-- Right: Q&A Chat -->
+            <div class="col-12 col-lg-7">
                 <div class="panel-card h-100 d-flex flex-column">
-                    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-                        <h2 class="h6 fw-semibold mb-0">Ask Questions</h2>
+                    <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                        <h2 class="h6 fw-semibold mb-0">Chat</h2>
                         <div class="d-flex align-items-center gap-2">
                             <select id="answer-mode" class="form-select form-select-sm w-auto" aria-label="Answer mode">
                                 <option value="document_only" selected>Document Only</option>
-                                <option value="enhanced">Enhanced Explanation</option>
+                                <option value="enhanced">Enhanced</option>
                             </select>
                             <button type="button" id="btn-clear-chat" class="btn btn-outline-secondary btn-sm" disabled>
-                                Clear Chat
+                                Clear
                             </button>
                         </div>
                     </div>
 
-                    <div id="chat-area" class="chat-area flex-grow-1 mb-3">
-                        <div id="chat-empty" class="text-secondary small">
-                            Upload one or more documents on the left to start asking questions.
+                    <div id="chat-area" class="chat-area flex-grow-1 mb-2">
+                        <div id="chat-empty" class="text-secondary small m-auto text-center">
+                            Upload a document on the left to ask questions.
                         </div>
-                        <div id="suggestions-box" class="d-none mb-2">
-                            <div class="small text-secondary mb-2">Suggested questions:</div>
+                        <div id="suggestions-box" class="d-none mb-1">
                             <div id="suggestions-list" class="d-flex flex-wrap gap-2"></div>
                         </div>
                     </div>
 
                     <form id="ask-form" class="d-flex gap-2">
                         <input type="text" id="question-input" class="form-control"
-                               placeholder="Ask a question across your documents..." disabled autocomplete="off">
+                               placeholder="Ask a question..." disabled autocomplete="off">
                         <button type="submit" id="btn-ask" class="btn btn-primary px-4" disabled>Ask</button>
                     </form>
                 </div>
@@ -104,7 +93,6 @@
     <script>
         window.MAX_DOC_CHARS = {{ max_chars }};
     </script>
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>
 </html>

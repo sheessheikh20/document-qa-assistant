@@ -15,10 +15,9 @@ app = Flask(__name__)
 DOCUMENT_STORE = {}
 
 SUGGESTED_QUESTIONS = [
-    "What are the main topics covered across the selected documents?",
-    "Summarize the key points from each document.",
-    "Compare the concepts or viewpoints across the documents.",
-    "Are there any contradictions or differences between the documents?",
+    "Main topics?",
+    "Summarize key points",
+    "Any differences?",
 ]
 
 
