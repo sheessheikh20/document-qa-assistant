@@ -265,6 +265,66 @@ async function handleFilesUpload(fileList) {
     }
 }
 
+function escapeHtml(text) {
+    const div = document.createElement("div");
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function formatInline(safeText) {
+    return safeText
+        .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+        .replace(/`([^`]+)`/g, "<code>$1</code>")
+        .replace(/\$\\approx\$/g, "≈")
+        .replace(/\$\\rightarrow\$/g, "→")
+        .replace(/\$([^$\n]{1,45})\$/g, "$1");
+}
+
+function formatAnswerHtml(rawText) {
+    const lines = escapeHtml(rawText || "").split(/\r?\n/);
+    const out = [];
+    let inList = false;
+
+    for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line) {
+            if (inList) {
+                out.push("</ul>");
+                inList = false;
+            }
+            continue;
+        }
+
+        const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+        const boldHeadingMatch = line.match(/^\*\*(\d+\..+?)\*\*$/);
+        const bulletMatch = line.match(/^[-*•]\s+(.+)$/);
+
+        if (headingMatch || boldHeadingMatch) {
+            if (inList) {
+                out.push("</ul>");
+                inList = false;
+            }
+            const title = headingMatch ? headingMatch[1] : boldHeadingMatch[1];
+            out.push(`<div class="ans-h">${formatInline(title)}</div>`);
+        } else if (bulletMatch) {
+            if (!inList) {
+                out.push("<ul>");
+                inList = true;
+            }
+            out.push(`<li>${formatInline(bulletMatch[1])}</li>`);
+        } else {
+            if (inList) {
+                out.push("</ul>");
+                inList = false;
+            }
+            out.push(`<p>${formatInline(line)}</p>`);
+        }
+    }
+
+    if (inList) out.push("</ul>");
+    return out.join("");
+}
+
 function appendBubble(role, text, isError = false) {
     chatEmpty.classList.add("d-none");
     suggestionsBox.classList.add("d-none");
@@ -311,7 +371,7 @@ async function submitQuestion(questionText) {
             return;
         }
 
-        loadingBubble.textContent = data.answer;
+        loadingBubble.innerHTML = formatAnswerHtml(data.answer);
         if (data.sources && data.sources.length > 0) {
             const srcEl = document.createElement("div");
             srcEl.className = "source-line";
